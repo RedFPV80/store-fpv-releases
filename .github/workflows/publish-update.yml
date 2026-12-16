@@ -1,0 +1,32 @@
+name: Publier une mise à jour
+on:
+  push:
+    branches:
+      - 'publish-*'
+permissions:
+  contents: write
+concurrency:
+  group: publish-update
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lire les informations
+        id: meta
+        run: |
+          node -e "const m=require('./.publish/meta.json');console.log('version='+m.version);console.log('sha='+m.sha256)" >> "$GITHUB_OUTPUT"
+      - name: Reconstituer le zip
+        run: |
+          cat .publish/parts/*.bin > Store-FPV-Simulation.zip
+          echo "${{ steps.meta.outputs.sha }}  Store-FPV-Simulation.zip" | sha256sum -c -
+          echo "${{ steps.meta.outputs.sha }}" > Store-FPV-Simulation.zip.sha256
+      - name: Créer la version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          gh release create "v${VERSION}" Store-FPV-Simulation.zip Store-FPV-Simulation.zip.sha256 --repo "${{ github.repository }}" --title "Version ${VERSION}" --notes "Mise à jour ${VERSION}" --latest
+          git push origin --delete "$BRANCH" || true
